@@ -5,6 +5,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.content.SharedPreferences;
 import android.text.Html;
 import android.view.Gravity;
 import android.view.inputmethod.EditorInfo;
@@ -26,6 +27,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final int BACKGROUND = Color.rgb(13, 17, 15);
@@ -52,6 +56,11 @@ public class MainActivity extends Activity {
         buildLayout();
         print("SCIPNet mobile terminal ready.", GREEN);
         print("Type help to see available commands.", MUTED);
+        String initialCommand = getIntent().getStringExtra("initial_command");
+        if (initialCommand != null && !initialCommand.trim().isEmpty()) {
+            runCommand(initialCommand);
+            getIntent().removeExtra("initial_command");
+        }
     }
 
     @Override
@@ -252,6 +261,7 @@ public class MainActivity extends Activity {
                 if (objectClass.isEmpty() && procedures.isEmpty()) {
                     throw new IllegalStateException("Article format was not recognized.");
                 }
+                saveArchiveRecord(id, objectClass, procedures);
                 runOnUiThread(() -> {
                     sendButton.setEnabled(true);
                     viewingScp = true;
@@ -269,6 +279,26 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    private void saveArchiveRecord(String id, String objectClass, String procedures)
+            throws JSONException {
+        SharedPreferences preferences = getSharedPreferences("scipnet", MODE_PRIVATE);
+        JSONArray previous = new JSONArray(preferences.getString("records", "[]"));
+        JSONArray updated = new JSONArray();
+        for (int i = 0; i < previous.length(); i++) {
+            JSONObject record = previous.getJSONObject(i);
+            if (!id.equals(record.optString("id"))) {
+                updated.put(record);
+            }
+        }
+        JSONObject record = new JSONObject();
+        record.put("id", id);
+        record.put("objectClass", objectClass);
+        record.put("procedures", procedures);
+        record.put("savedAt", System.currentTimeMillis());
+        updated.put(record);
+        preferences.edit().putString("records", updated.toString()).apply();
     }
 
     private void runViewerCommand(String command) {

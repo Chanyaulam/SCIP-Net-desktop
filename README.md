@@ -3,8 +3,10 @@ A desktop SCP browser meant to make users feel like an actual Foundation researc
 
 ## Android
 
-The `android` project provides a touch-friendly SCIPNet terminal for Android phones
-and tablets. It can be opened in Android Studio by selecting the `android` folder.
+The `android` project provides a SCIPNet OS-style home screen for Android phones
+and tablets, with SCP Database, Research Terminal, Research Notes, Case Archive,
+and Settings apps. It runs inside Android; it does not replace the device's OS.
+Open the project in Android Studio by selecting the `android` folder.
 To build a debug APK from a machine with Android SDK and Gradle installed, run:
 
 ```powershell
