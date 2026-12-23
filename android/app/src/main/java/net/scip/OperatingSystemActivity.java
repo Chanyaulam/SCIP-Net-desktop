@@ -6,15 +6,19 @@ import android.content.SharedPreferences;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -26,6 +30,7 @@ import org.json.JSONObject;
 
 import java.text.DateFormat;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -153,39 +158,62 @@ public class OperatingSystemActivity extends Activity {
         LinearLayout page = vertical();
         page.setPadding(dp(2), dp(2), dp(2), dp(10));
 
-        TextView date = text(DateFormat.getDateInstance(DateFormat.FULL).format(new Date()),
-                12, MUTED, false);
-        date.setPadding(dp(4), dp(8), dp(4), dp(8));
+        TextView date = text(DateFormat.getDateInstance(DateFormat.MEDIUM).format(new Date())
+                .toUpperCase(Locale.ROOT), 11, MUTED, true);
+        date.setPadding(dp(4), dp(8), dp(4), dp(10));
         page.addView(date);
-        page.addView(text("Welcome, Researcher", 27, Color.WHITE, true));
-        TextView subtitle = text("Your secure SCP workspace is ready.", 14, MUTED, false);
-        subtitle.setPadding(dp(2), dp(4), dp(2), dp(16));
-        page.addView(subtitle);
+        LinearLayout hero = vertical();
+        hero.setPadding(dp(18), dp(18), dp(18), dp(18));
+        GradientDrawable heroBackground = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(31, 69, 48), Color.rgb(19, 34, 27)});
+        heroBackground.setCornerRadius(dp(18));
+        heroBackground.setStroke(dp(1), Color.rgb(67, 117, 82));
+        hero.setBackground(heroBackground);
+        TextView heroTag = text("SCIPNET  /  RESEARCH DIVISION", 10, GREEN, true);
+        heroTag.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        hero.addView(heroTag);
+        TextView welcome = text("Welcome back,\nResearcher.", 28, Color.WHITE, true);
+        welcome.setPadding(0, dp(12), 0, dp(6));
+        hero.addView(welcome);
+        hero.addView(text("Your secure workspace is ready.", 13, MUTED, false));
+        LinearLayout.LayoutParams heroParams = matchWrap();
+        heroParams.setMargins(0, 0, 0, dp(16));
+        page.addView(hero, heroParams);
 
-        LinearLayout statusCard = vertical();
-        statusCard.setPadding(dp(16), dp(14), dp(16), dp(14));
-        statusCard.setBackground(rounded(PANEL_LIGHT, dp(14)));
-        statusCard.addView(text("SYSTEM STATUS", 11, GREEN, true));
-        TextView statusText = text("SCIPNet system ready", 16, Color.WHITE, true);
-        statusText.setPadding(0, dp(6), 0, dp(3));
-        statusCard.addView(statusText);
-        statusCard.addView(text("Notes and case records stay on this device.", 12, MUTED, false));
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-1, -2);
-        statusParams.setMargins(0, 0, 0, dp(20));
-        page.addView(statusCard, statusParams);
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.HORIZONTAL);
+        addStatCard(stats, "5", "SCIPNET APPS");
+        addStatCard(stats, "LOCAL", "PRIVATE NOTES");
+        LinearLayout.LayoutParams statsParams = matchWrap();
+        statsParams.setMargins(0, 0, 0, dp(19));
+        page.addView(stats, statsParams);
 
-        TextView section = text("APPLICATIONS", 12, MUTED, true);
-        section.setPadding(dp(4), 0, 0, dp(10));
+        TextView section = text("YOUR APPS", 12, MUTED, true);
+        section.setPadding(dp(4), 0, 0, dp(8));
         page.addView(section);
         addFeaturedGrid(page);
 
-        TextView footer = text("SCIPNET MOBILE  •  v1.2.0", 10, MUTED, false);
+        TextView footer = text("SCIPNET MOBILE  •  v1.3.0", 10, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(18), 0, dp(10));
         page.addView(footer);
 
         scroll.addView(page);
         contentHost.addView(scroll);
+    }
+
+    private void addStatCard(LinearLayout row, String value, String label) {
+        LinearLayout card = vertical();
+        card.setPadding(dp(12), dp(11), dp(12), dp(11));
+        card.setBackground(rounded(PANEL, dp(12)));
+        card.addView(text(value, 16, GREEN, true));
+        TextView caption = text(label, 9, MUTED, true);
+        caption.setPadding(0, dp(3), 0, 0);
+        card.addView(caption);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+        params.setMargins(dp(4), 0, dp(4), 0);
+        row.addView(card, params);
     }
 
     private void addAppGrid(LinearLayout page) {
@@ -220,15 +248,25 @@ public class OperatingSystemActivity extends Activity {
     private View appTile(String[] app) {
         LinearLayout tile = vertical();
         tile.setGravity(Gravity.CENTER);
-        tile.setPadding(dp(10), dp(14), dp(10), dp(14));
+        tile.setPadding(dp(9), dp(14), dp(9), dp(14));
         tile.setBackground(rounded(PANEL, dp(14)));
         tile.setClickable(true);
         tile.setFocusable(true);
 
-        TextView icon = text(app[3], 18, Color.WHITE, true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(rounded(Color.parseColor(app[4]), dp(16)));
-        tile.addView(icon, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        Drawable installedIcon = featuredIcon(app[0]);
+        if (installedIcon == null) {
+            TextView icon = text(app[3], 18, Color.WHITE, true);
+            icon.setGravity(Gravity.CENTER);
+            icon.setBackground(rounded(Color.parseColor(app[4]), dp(16)));
+            tile.addView(icon, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        } else {
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(installedIcon);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setPadding(dp(7), dp(7), dp(7), dp(7));
+            icon.setBackground(rounded(PANEL_LIGHT, dp(16)));
+            tile.addView(icon, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        }
 
         TextView label = text(app[1], 13, Color.WHITE, true);
         label.setGravity(Gravity.CENTER);
@@ -288,7 +326,7 @@ public class OperatingSystemActivity extends Activity {
 
     private void showOtherApps() {
         LinearLayout page = createAppPage("other", "Other App",
-                "SCIPNet tools and launchable apps installed on this device.");
+                "Your tools and apps, all in one place.");
         TextView builtInTitle = text("SCIPNET APPS", 12, MUTED, true);
         builtInTitle.setPadding(dp(4), 0, 0, dp(8));
         page.addView(builtInTitle);
@@ -297,28 +335,40 @@ public class OperatingSystemActivity extends Activity {
         TextView deviceTitle = text("ON THIS DEVICE", 12, MUTED, true);
         deviceTitle.setPadding(dp(4), dp(14), 0, dp(8));
         page.addView(deviceTitle);
+
+        EditText search = input("Search installed apps");
+        search.setSingleLine(true);
+        search.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        LinearLayout.LayoutParams searchParams = matchWrap();
+        searchParams.setMargins(0, 0, 0, dp(10));
+        page.addView(search, searchParams);
+
         Set<String> featuredPackages = new HashSet<>();
         featuredPackages.add("com.android.vending");
         featuredPackages.add("com.google.android.googlequicksearchbox");
         featuredPackages.add("com.openai.chatgpt");
-        ResolveInfo museApp = findMuseApp();
+        List<ResolveInfo> apps = getLauncherApps();
+        ResolveInfo museApp = findMuseApp(apps);
         if (museApp != null) {
             featuredPackages.add(museApp.activityInfo.packageName);
         }
-        List<ResolveInfo> apps = getLauncherApps();
-        int shown = 0;
-        for (ResolveInfo app : apps) {
-            String packageName = app.activityInfo.packageName;
-            if (getPackageName().equals(packageName) || featuredPackages.contains(packageName)) {
-                continue;
+        LinearLayout appList = vertical();
+        page.addView(appList, matchWrap());
+        renderDeviceApps(appList, apps, featuredPackages, "");
+        search.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence value, int start, int count, int after) {
             }
-            addDeviceApp(page, app);
-            shown++;
-        }
-        if (shown == 0) {
-            addInfoCard(page, "NO OTHER APPS FOUND",
-                    "Installable apps will appear here when available.");
-        }
+
+            @Override
+            public void onTextChanged(CharSequence value, int start, int before, int count) {
+                renderDeviceApps(appList, apps, featuredPackages, value.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable value) {
+            }
+        });
     }
 
     private List<ResolveInfo> getLauncherApps() {
@@ -328,34 +378,60 @@ public class OperatingSystemActivity extends Activity {
         List<ResolveInfo> apps = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (ResolveInfo app : resolved) {
+            if (app.activityInfo == null) {
+                continue;
+            }
             String packageName = app.activityInfo.packageName;
             if (seen.add(packageName)) {
                 apps.add(app);
             }
         }
-        apps.sort((left, right) -> left.loadLabel(getPackageManager()).toString()
-                .toLowerCase(Locale.ROOT).compareTo(
-                        right.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
+        Collections.sort(apps, (left, right) ->
+                appLabel(left).compareToIgnoreCase(appLabel(right)));
         return apps;
+    }
+
+    private void renderDeviceApps(LinearLayout container, List<ResolveInfo> apps,
+                                  Set<String> featuredPackages, String filter) {
+        container.removeAllViews();
+        String query = filter.trim().toLowerCase(Locale.ROOT);
+        int shown = 0;
+        for (ResolveInfo app : apps) {
+            String packageName = app.activityInfo.packageName;
+            if (getPackageName().equals(packageName) || featuredPackages.contains(packageName)) {
+                continue;
+            }
+            String label = appLabel(app);
+            if (!label.toLowerCase(Locale.ROOT).contains(query)) {
+                continue;
+            }
+            addDeviceApp(container, app);
+            shown++;
+        }
+        if (shown == 0) {
+            TextView empty = text(query.isEmpty()
+                            ? "No other launchable apps found."
+                            : "No apps match “" + filter.trim() + "”.",
+                    13, MUTED, false);
+            empty.setPadding(dp(8), dp(12), dp(8), dp(12));
+            container.addView(empty);
+        }
     }
 
     private void addDeviceApp(LinearLayout page, ResolveInfo app) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setPadding(dp(12), dp(9), dp(12), dp(9));
         row.setBackground(rounded(PANEL, dp(11)));
         row.setClickable(true);
         row.setFocusable(true);
 
-        String appLabel = app.loadLabel(getPackageManager()).toString();
-        String monogram = appLabel.isEmpty()
-                ? "?" : appLabel.substring(0, 1).toUpperCase(Locale.ROOT);
-        TextView icon = text(monogram, 16, GREEN, true);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackground(rounded(PANEL_LIGHT, dp(10)));
+        ImageView icon = new ImageView(this);
+        icon.setImageDrawable(app.loadIcon(getPackageManager()));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
-        TextView label = text(app.loadLabel(getPackageManager()).toString(), 14, Color.WHITE, true);
+        TextView label = text(appLabel(app), 14, Color.WHITE, true);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1);
         labelParams.setMargins(dp(12), 0, 0, 0);
         row.addView(label, labelParams);
@@ -366,6 +442,43 @@ public class OperatingSystemActivity extends Activity {
         rowParams.setMargins(0, 0, 0, dp(7));
         page.addView(row, rowParams);
         row.setOnClickListener(v -> launchDeviceApp(app.activityInfo.packageName));
+    }
+
+    private String appLabel(ResolveInfo app) {
+        CharSequence label = app.loadLabel(getPackageManager());
+        String value = label == null ? "" : label.toString().trim();
+        if (value.isEmpty() && app.activityInfo != null) {
+            return app.activityInfo.packageName;
+        }
+        return value;
+    }
+
+    private Drawable featuredIcon(String key) {
+        String packageName;
+        switch (key) {
+            case "store":
+                packageName = "com.android.vending";
+                break;
+            case "google":
+                packageName = "com.google.android.googlequicksearchbox";
+                break;
+            case "chatgpt":
+                packageName = "com.openai.chatgpt";
+                break;
+            case "muse":
+                ResolveInfo muse = findMuseApp();
+                if (muse == null) {
+                    return null;
+                }
+                return muse.loadIcon(getPackageManager());
+            default:
+                return null;
+        }
+        try {
+            return getPackageManager().getApplicationIcon(packageName);
+        } catch (android.content.pm.PackageManager.NameNotFoundException error) {
+            return null;
+        }
     }
 
     private void launchFeaturedApp(String key) {
@@ -408,8 +521,12 @@ public class OperatingSystemActivity extends Activity {
     }
 
     private ResolveInfo findMuseApp() {
-        for (ResolveInfo app : getLauncherApps()) {
-            String label = app.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
+        return findMuseApp(getLauncherApps());
+    }
+
+    private ResolveInfo findMuseApp(List<ResolveInfo> apps) {
+        for (ResolveInfo app : apps) {
+            String label = appLabel(app).toLowerCase(Locale.ROOT);
             if (label.contains("muse") && label.contains("meta")) {
                 return app;
             }
@@ -554,7 +671,7 @@ public class OperatingSystemActivity extends Activity {
     private void showSettings() {
         LinearLayout page = createAppPage("settings", "Settings",
                 "SCIPNet system information.");
-        addInfoCard(page, "SYSTEM", "SCIPNet Mobile Environment • Version 1.2.0");
+        addInfoCard(page, "SYSTEM", "SCIPNet Mobile Environment • Version 1.3.0");
         addInfoCard(page, "ACCOUNT", "Signed in locally as researcher@scip.net");
         addInfoCard(page, "PRIVACY", "Notes and archived SCP records are stored on this device. "
                 + "SCIPNet reads launchable app names to fill Other App; it does not transmit that list. "
