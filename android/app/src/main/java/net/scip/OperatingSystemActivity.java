@@ -3,6 +3,7 @@ package net.scip;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -17,13 +18,19 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.DateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 public class OperatingSystemActivity extends Activity {
@@ -49,6 +56,34 @@ public class OperatingSystemActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(0);
         buildShell();
         showHome();
+    }
+
+    private void addFeaturedGrid(LinearLayout page) {
+        String[][] apps = {
+                {"store", "App Store", "Google Play", "AP", "#70A8F5"},
+                {"google", "Google", "Search", "G", "#69C994"},
+                {"chatgpt", "ChatGPT", "AI assistant", "AI", "#75C7B4"},
+                {"muse", "Muse by Meta", "Meta AI", "M", "#A88CE8"},
+                {"other", "Other App", "All other apps", "•••", "#E1AB5A"}
+        };
+        int screenDp = (int) (getResources().getDisplayMetrics().widthPixels
+                / getResources().getDisplayMetrics().density);
+        int columns = screenDp >= 700 ? 3 : 2;
+        for (int start = 0; start < apps.length; start += columns) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int column = 0; column < columns; column++) {
+                int index = start + column;
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
+                params.setMargins(dp(4), dp(4), dp(4), dp(4));
+                if (index < apps.length) {
+                    row.addView(appTile(apps[index]), params);
+                } else {
+                    row.addView(new View(this), params);
+                }
+            }
+            page.addView(row);
+        }
     }
 
     @Override
@@ -131,7 +166,7 @@ public class OperatingSystemActivity extends Activity {
         statusCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         statusCard.setBackground(rounded(PANEL_LIGHT, dp(14)));
         statusCard.addView(text("SYSTEM STATUS", 11, GREEN, true));
-        TextView statusText = text("All local apps operational", 16, Color.WHITE, true);
+        TextView statusText = text("SCIPNet system ready", 16, Color.WHITE, true);
         statusText.setPadding(0, dp(6), 0, dp(3));
         statusCard.addView(statusText);
         statusCard.addView(text("Notes and case records stay on this device.", 12, MUTED, false));
@@ -142,9 +177,9 @@ public class OperatingSystemActivity extends Activity {
         TextView section = text("APPLICATIONS", 12, MUTED, true);
         section.setPadding(dp(4), 0, 0, dp(10));
         page.addView(section);
-        addAppGrid(page);
+        addFeaturedGrid(page);
 
-        TextView footer = text("SCIPNET MOBILE  •  v1.1.0", 10, MUTED, false);
+        TextView footer = text("SCIPNET MOBILE  •  v1.2.0", 10, MUTED, false);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(18), 0, dp(10));
         page.addView(footer);
@@ -202,7 +237,27 @@ public class OperatingSystemActivity extends Activity {
         TextView detail = text(app[2], 11, MUTED, false);
         detail.setGravity(Gravity.CENTER);
         tile.addView(detail);
-        tile.setOnClickListener(v -> openApp(app[0]));
+        tile.setOnClickListener(v -> {
+            switch (app[0]) {
+                case "store":
+                    launchFeaturedApp("store");
+                    break;
+                case "google":
+                    launchFeaturedApp("google");
+                    break;
+                case "chatgpt":
+                    launchFeaturedApp("chatgpt");
+                    break;
+                case "muse":
+                    launchFeaturedApp("muse");
+                    break;
+                case "other":
+                    showOtherApps();
+                    break;
+                default:
+                    openApp(app[0]);
+            }
+        });
         return tile;
     }
 
@@ -223,8 +278,168 @@ public class OperatingSystemActivity extends Activity {
             case "settings":
                 showSettings();
                 break;
+            case "other":
+                showOtherApps();
+                break;
             default:
                 showHome();
+        }
+    }
+
+    private void showOtherApps() {
+        LinearLayout page = createAppPage("other", "Other App",
+                "SCIPNet tools and launchable apps installed on this device.");
+        TextView builtInTitle = text("SCIPNET APPS", 12, MUTED, true);
+        builtInTitle.setPadding(dp(4), 0, 0, dp(8));
+        page.addView(builtInTitle);
+        addAppGrid(page);
+
+        TextView deviceTitle = text("ON THIS DEVICE", 12, MUTED, true);
+        deviceTitle.setPadding(dp(4), dp(14), 0, dp(8));
+        page.addView(deviceTitle);
+        Set<String> featuredPackages = new HashSet<>();
+        featuredPackages.add("com.android.vending");
+        featuredPackages.add("com.google.android.googlequicksearchbox");
+        featuredPackages.add("com.openai.chatgpt");
+        ResolveInfo museApp = findMuseApp();
+        if (museApp != null) {
+            featuredPackages.add(museApp.activityInfo.packageName);
+        }
+        List<ResolveInfo> apps = getLauncherApps();
+        int shown = 0;
+        for (ResolveInfo app : apps) {
+            String packageName = app.activityInfo.packageName;
+            if (getPackageName().equals(packageName) || featuredPackages.contains(packageName)) {
+                continue;
+            }
+            addDeviceApp(page, app);
+            shown++;
+        }
+        if (shown == 0) {
+            addInfoCard(page, "NO OTHER APPS FOUND",
+                    "Installable apps will appear here when available.");
+        }
+    }
+
+    private List<ResolveInfo> getLauncherApps() {
+        Intent launcherIntent = new Intent(Intent.ACTION_MAIN);
+        launcherIntent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> resolved = getPackageManager().queryIntentActivities(launcherIntent, 0);
+        List<ResolveInfo> apps = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (ResolveInfo app : resolved) {
+            String packageName = app.activityInfo.packageName;
+            if (seen.add(packageName)) {
+                apps.add(app);
+            }
+        }
+        apps.sort((left, right) -> left.loadLabel(getPackageManager()).toString()
+                .toLowerCase(Locale.ROOT).compareTo(
+                        right.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT)));
+        return apps;
+    }
+
+    private void addDeviceApp(LinearLayout page, ResolveInfo app) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), dp(10), dp(14), dp(10));
+        row.setBackground(rounded(PANEL, dp(11)));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        String appLabel = app.loadLabel(getPackageManager()).toString();
+        String monogram = appLabel.isEmpty()
+                ? "?" : appLabel.substring(0, 1).toUpperCase(Locale.ROOT);
+        TextView icon = text(monogram, 16, GREEN, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(rounded(PANEL_LIGHT, dp(10)));
+        row.addView(icon, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        TextView label = text(app.loadLabel(getPackageManager()).toString(), 14, Color.WHITE, true);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1);
+        labelParams.setMargins(dp(12), 0, 0, 0);
+        row.addView(label, labelParams);
+        TextView arrow = text("›", 22, MUTED, false);
+        row.addView(arrow);
+
+        LinearLayout.LayoutParams rowParams = matchWrap();
+        rowParams.setMargins(0, 0, 0, dp(7));
+        page.addView(row, rowParams);
+        row.setOnClickListener(v -> launchDeviceApp(app.activityInfo.packageName));
+    }
+
+    private void launchFeaturedApp(String key) {
+        String packageName;
+        String webUrl;
+        switch (key) {
+            case "store":
+                packageName = "com.android.vending";
+                webUrl = "https://play.google.com/store";
+                break;
+            case "google":
+                packageName = "com.google.android.googlequicksearchbox";
+                webUrl = "https://www.google.com";
+                break;
+            case "chatgpt":
+                packageName = "com.openai.chatgpt";
+                webUrl = "https://chatgpt.com";
+                break;
+            case "muse":
+                ResolveInfo muse = findMuseApp();
+                if (muse != null) {
+                    launchDeviceApp(muse.activityInfo.packageName);
+                } else {
+                    openUrl("https://play.google.com/store/search?q=Muse%20by%20Meta&c=apps");
+                }
+                return;
+            default:
+                return;
+        }
+        Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+        if (launch != null) {
+            try {
+                startActivity(launch);
+            } catch (android.content.ActivityNotFoundException error) {
+                openUrl(webUrl);
+            }
+        } else {
+            openUrl(webUrl);
+        }
+    }
+
+    private ResolveInfo findMuseApp() {
+        for (ResolveInfo app : getLauncherApps()) {
+            String label = app.loadLabel(getPackageManager()).toString().toLowerCase(Locale.ROOT);
+            if (label.contains("muse") && label.contains("meta")) {
+                return app;
+            }
+            if (label.contains("meta ai")) {
+                return app;
+            }
+        }
+        return null;
+    }
+
+    private void launchDeviceApp(String packageName) {
+        Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+        if (launch == null) {
+            Toast.makeText(this, "This app cannot be opened.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            startActivity(launch);
+        } catch (android.content.ActivityNotFoundException error) {
+            Toast.makeText(this, "This app is no longer available.",
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openUrl(String address) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(address)));
+        } catch (android.content.ActivityNotFoundException error) {
+            Toast.makeText(this, "No browser is available to open this link.",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
@@ -339,9 +554,10 @@ public class OperatingSystemActivity extends Activity {
     private void showSettings() {
         LinearLayout page = createAppPage("settings", "Settings",
                 "SCIPNet system information.");
-        addInfoCard(page, "SYSTEM", "SCIPNet Mobile Environment • Version 1.1.0");
+        addInfoCard(page, "SYSTEM", "SCIPNet Mobile Environment • Version 1.2.0");
         addInfoCard(page, "ACCOUNT", "Signed in locally as researcher@scip.net");
         addInfoCard(page, "PRIVACY", "Notes and archived SCP records are stored on this device. "
+                + "SCIPNet reads launchable app names to fill Other App; it does not transmit that list. "
                 + "SCP lookups connect to scp-wiki.wikidot.com.");
         addInfoCard(page, "ABOUT", "This is an OS-style app running on Android, not a replacement "
                 + "for Android itself.");
